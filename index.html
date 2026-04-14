@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Estoque</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --surface2: #f0efe9;
+    --border: #e0dfd8;
+    --border2: #cccbc2;
+    --text: #1a1a18;
+    --text2: #6b6b66;
+    --text3: #9b9b94;
+    --green: #1a6b47;
+    --green-bg: #e8f5ee;
+    --green-border: #a8d9bc;
+    --red: #8b2a1a;
+    --red-bg: #faeae7;
+    --red-border: #e8b0a4;
+    --amber: #7a4e0a;
+    --amber-bg: #fdf3e3;
+    --accent: #2a4a8a;
+    --accent-bg: #e8eef8;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+  }
+  .topbar {
+    background: var(--text);
+    color: #f5f4f0;
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 52px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .topbar-logo {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+  .topbar-logo span { color: #9b9b94; font-weight: 400; }
+  .sync-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #9b9b94;
+    cursor: pointer;
+  }
+  .sync-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #555;
+    transition: background .3s;
+  }
+  .sync-dot.ok { background: #4caf82; }
+  .sync-dot.err { background: #e05a4a; }
+  .sync-dot.loading { background: #e0b84a; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  .layout { display: flex; min-height: calc(100vh - 52px); }
+  .sidebar {
+    width: 200px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 1.5rem 0;
+    flex-shrink: 0;
+    position: sticky;
+    top: 52px;
+    height: calc(100vh - 52px);
+    overflow-y: auto;
+  }
+  .nav-label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: .1em;
+    color: var(--text3);
+    text-transform: uppercase;
+    padding: 0 1.25rem;
+    margin-bottom: 6px;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 1.25rem;
+    cursor: pointer;
+    color: var(--text2);
+    font-size: 13px;
+    border-left: 3px solid transparent;
+    transition: all .15s;
+  }
+  .nav-item:hover { background: var(--surface2); color: var(--text); }
+  .nav-item.active {
+    background: var(--accent-bg);
+    color: var(--accent);
+    border-left-color: var(--accent);
+    font-weight: 500;
+  }
+  .nav-icon { font-size: 16px; width: 18px; text-align: center; }
+  .nav-divider { height: 1px; background: var(--border); margin: 12px 0; }
+
+  .main { flex: 1; padding: 2rem; max-width: 900px; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .page-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 18px;
+    font-weight: 500;
+    margin-bottom: 1.5rem;
+    color: var(--text);
+  }
+  .page-title span { color: var(--text3); font-weight: 400; font-size: 14px; margin-left: 8px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 1rem;
+  }
+
+  .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.25rem;
+  }
+  .metric-label { font-size: 11px; color: var(--text3); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .05em; }
+  .metric-val { font-family: 'IBM Plex Mono', monospace; font-size: 26px; font-weight: 500; color: var(--text); }
+
+  .group-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    margin-bottom: 1rem;
+    overflow: hidden;
+  }
+  .group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .875rem 1.25rem;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+  }
+  .group-name { font-weight: 500; font-size: 14px; }
+  .group-count {
+    font-size: 11px;
+    padding: 2px 8px;
+    background: var(--border);
+    color: var(--text2);
+    border-radius: 20px;
+  }
+  .item-row {
+    display: flex;
+    align-items: center;
+    padding: .625rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .item-row:last-child { border-bottom: none; }
+  .item-name { flex: 1; font-size: 13px; }
+  .item-qty {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    font-weight: 500;
+    min-width: 50px;
+    text-align: right;
+    color: var(--text);
+  }
+  .item-qty.low { color: var(--amber); }
+  .item-qty.zero { color: var(--red); }
+
+  .form-row { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+  .form-row:last-child { margin-bottom: 0; }
+  .form-group { flex: 1; }
+  .form-group.sm { flex: 0 0 120px; }
+  .form-group.md { flex: 0 0 160px; }
+  label { display: block; font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 5px; }
+  input[type=text], input[type=number], select, textarea {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    transition: border .15s;
+    appearance: auto;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .btn {
+    padding: 8px 16px;
+    font-size: 13px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 500;
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all .15s;
+  }
+  .btn:hover { background: var(--surface2); border-color: var(--text3); }
+  .btn:active { transform: scale(.98); }
+  .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .btn-primary:hover { background: #333; }
+  .btn-green { border-color: var(--green-border); color: var(--green); background: var(--green-bg); }
+  .btn-green:hover { background: #d4eddf; }
+  .btn-red { border-color: var(--red-border); color: var(--red); background: var(--red-bg); }
+  .btn-red:hover { background: #f5d8d3; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  .btn-icon { padding: 4px 8px; font-size: 13px; }
+
+  .tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+  .tag-in { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .tag-out { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+
+  .hist-table { width: 100%; border-collapse: collapse; }
+  .hist-table th {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--text3);
+    font-weight: 500;
+    padding: 0 10px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .hist-table td {
+    padding: 9px 10px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+  }
+  .hist-table tr:last-child td { border-bottom: none; }
+  .hist-table tr:hover td { background: var(--surface2); }
+  .qty-in { font-family: 'IBM Plex Mono',monospace; font-weight:500; color: var(--green); }
+  .qty-out { font-family: 'IBM Plex Mono',monospace; font-weight:500; color: var(--red); }
+
+  .alert {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    margin-bottom: 1rem;
+    display: none;
+  }
+  .alert.show { display: block; }
+  .alert-ok { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .alert-err { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); }
+
+  .empty { text-align: center; padding: 2.5rem; color: var(--text3); font-size: 13px; }
+
+  .edit-input {
+    padding: 4px 8px;
+    font-size: 13px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    width: 100%;
+    max-width: 220px;
+  }
+  .edit-input:focus { outline: none; border-color: var(--accent); }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 1rem 0; }
+
+  /* Sync modal */
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.45);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    width: 480px;
+    max-width: 95vw;
+    border: 1px solid var(--border);
+  }
+  .modal-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 15px;
+    font-weight: 500;
+    margin-bottom: 1rem;
+  }
+  .modal-note {
+    font-size: 12px;
+    color: var(--text2);
+    background: var(--amber-bg);
+    border: 1px solid #e8c87a;
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 1rem;
+    line-height: 1.6;
+  }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1rem; }
+
+  @media (max-width: 640px) {
+    .sidebar { display: none; }
+    .main { padding: 1rem; }
+    .metrics { grid-template-columns: 1fr 1fr; }
+    .form-row { flex-wrap: wrap; }
+    .form-group.sm, .form-group.md { flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-logo">estoque<span>.controle</span></div>
+  <div class="sync-status" onclick="openSyncModal()">
+    <div class="sync-dot" id="sync-dot"></div>
+    <span id="sync-label">Configurar sync</span>
+  </div>
+</div>
+
+<div class="layout">
+  <nav class="sidebar">
+    <div class="nav-label">Menu</div>
+    <div class="nav-item active" data-page="dashboard" onclick="goTo('dashboard')">
+      <span class="nav-icon">▤</span> Visão geral
+    </div>
+    <div class="nav-item" data-page="lancamento" onclick="goTo('lancamento')">
+      <span class="nav-icon">⇅</span> Lançamento
+    </div>
+    <div class="nav-divider"></div>
+    <div class="nav-label">Config</div>
+    <div class="nav-item" data-page="grupos" onclick="goTo('grupos')">
+      <span class="nav-icon">⊞</span> Grupos e itens
+    </div>
+    <div class="nav-item" data-page="historico" onclick="goTo('historico')">
+      <span class="nav-icon">☰</span> Histórico
+    </div>
+  </nav>
+
+  <main class="main">
+    <div id="alert-box" class="alert"></div>
+
+    <!-- DASHBOARD -->
+    <div id="page-dashboard" class="page active">
+      <div class="page-title">Visão geral</div>
+      <div class="metrics" id="metrics"></div>
+      <div id="overview-list"></div>
+    </div>
+
+    <!-- LANÇAMENTO -->
+    <div id="page-lancamento" class="page">
+      <div class="page-title">Lançamento</div>
+      <div class="card">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Grupo</label>
+            <select id="lanc-grupo" onchange="updateLancItems()"></select>
+          </div>
+          <div class="form-group">
+            <label>Item</label>
+            <select id="lanc-item"></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group md">
+            <label>Tipo de lançamento</label>
+            <select id="lanc-tipo">
+              <option value="in">Entrada</option>
+              <option value="out">Saída</option>
+            </select>
+          </div>
+          <div class="form-group sm">
+            <label>Quantidade</label>
+            <input type="number" id="lanc-qty" min="1" value="1">
+          </div>
+          <div class="form-group">
+            <label>Observação (opcional)</label>
+            <input type="text" id="lanc-obs" placeholder="Ex: compra mensal, consumo...">
+          </div>
+        </div>
+        <hr>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-green" style="flex:1" onclick="lancar('in')">+ Entrada</button>
+          <button class="btn btn-red" style="flex:1" onclick="lancar('out')">− Saída</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- GRUPOS -->
+    <div id="page-grupos" class="page">
+      <div class="page-title">Grupos e itens</div>
+      <div class="card">
+        <div class="card-title">Novo grupo</div>
+        <div class="form-row">
+          <div class="form-group">
+            <input type="text" id="novo-grupo" placeholder="Nome do grupo..." onkeydown="if(event.key==='Enter')addGrupo()">
+          </div>
+          <button class="btn btn-primary" onclick="addGrupo()">Adicionar</button>
+        </div>
+      </div>
+      <div id="grupos-list"></div>
+    </div>
+
+    <!-- HISTÓRICO -->
+    <div id="page-historico" class="page">
+      <div class="page-title">Histórico <span id="hist-count"></span></div>
+      <div class="card" style="margin-bottom:1rem">
+        <div style="display:flex;gap:10px;align-items:flex-end">
+          <div class="form-group">
+            <label>Filtrar grupo</label>
+            <select id="f-grupo" onchange="renderHist()">
+              <option value="">Todos</option>
+            </select>
+          </div>
+          <div class="form-group sm">
+            <label>Tipo</label>
+            <select id="f-tipo" onchange="renderHist()">
+              <option value="">Todos</option>
+              <option value="in">Entrada</option>
+              <option value="out">Saída</option>
+            </select>
+          </div>
+          <button class="btn btn-sm" style="margin-bottom:1px" onclick="exportCSV()">Exportar CSV</button>
+          <button class="btn btn-sm btn-red" style="margin-bottom:1px" onclick="limparHist()">Limpar</button>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <div id="hist-body"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- SYNC MODAL -->
+<div class="modal-overlay" id="sync-modal">
+  <div class="modal">
+    <div class="modal-title">Sincronização via Google Drive</div>
+    <div class="modal-note">
+      Os dados são salvos em um arquivo JSON no seu Google Drive. Para sincronizar entre computadores, todos devem apontar para o mesmo arquivo.<br><br>
+      <strong>Como usar:</strong><br>
+      1. Na primeira vez, deixe o campo vazio e salve — o sistema criará um arquivo novo.<br>
+      2. Copie o ID do arquivo gerado e compartilhe com os outros usuários.<br>
+      3. Nos outros computadores, cole o ID do arquivo para usar o mesmo estoque.
+    </div>
+    <div class="form-group" style="margin-bottom:12px">
+      <label>ID do arquivo no Google Drive (opcional)</label>
+      <input type="text" id="gdrive-file-id" placeholder="Cole aqui o ID do arquivo compartilhado...">
+    </div>
+    <div id="gdrive-current" style="font-size:12px;color:var(--text2);margin-bottom:8px"></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeSyncModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveSync()">Salvar configuração</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ────────────────────────────────────────────────
+let db = {
+  grupos: [
+    { id:'g1', nome:'Ferramentas', itens:[
+      { id:'i1', nome:'Chave de boca', qty:15 },
+      { id:'i2', nome:'Alicate', qty:8 },
+      { id:'i3', nome:'Martelo', qty:5 }
+    ]},
+    { id:'g2', nome:'EPI', itens:[
+      { id:'i4', nome:'Óculos de proteção', qty:30 },
+      { id:'i5', nome:'Luvas', qty:50 },
+      { id:'i6', nome:'Capacete', qty:12 }
+    ]},
+    { id:'g3', nome:'Lubrificantes', itens:[
+      { id:'i7', nome:'Óleo 5W30 (L)', qty:20 },
+      { id:'i8', nome:'Graxa (kg)', qty:8 }
+    ]}
+  ],
+  historico: []
+};
+
+let cfg = { fileId: '', clientId: '' };
+let gapi_token = null;
+let idCnt = 200;
+const nid = () => 'x' + (idCnt++);
+
+// ─── PERSIST LOCAL ─────────────────────────────────────────
+function saveLocal() {
+  try { localStorage.setItem('estoque_db', JSON.stringify(db)); } catch(e){}
+}
+function loadLocal() {
+  try {
+    const s = localStorage.getItem('estoque_db');
+    if (s) db = JSON.parse(s);
+    const c = localStorage.getItem('estoque_cfg');
+    if (c) cfg = JSON.parse(c);
+  } catch(e){}
+}
+loadLocal();
+
+// ─── NAV ──────────────────────────────────────────────────
+function goTo(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  document.querySelector('[data-page="'+page+'"]').classList.add('active');
+  if (page === 'dashboard') renderDashboard();
+  if (page === 'lancamento') renderLanc();
+  if (page === 'grupos') renderGrupos();
+  if (page === 'historico') renderHist();
+}
+
+// ─── ALERTS ───────────────────────────────────────────────
+function alert2(msg, type='ok') {
+  const el = document.getElementById('alert-box');
+  el.textContent = msg;
+  el.className = 'alert show alert-' + type;
+  clearTimeout(alert2._t);
+  alert2._t = setTimeout(() => el.className = 'alert', 3000);
+}
+
+// ─── DASHBOARD ────────────────────────────────────────────
+function renderDashboard() {
+  const tg = db.grupos.length;
+  const ti = db.grupos.reduce((a,g) => a + g.itens.length, 0);
+  const tm = db.historico.length;
+  document.getElementById('metrics').innerHTML =
+    metric('Grupos', tg) + metric('Tipos de item', ti) + metric('Lançamentos', tm);
+
+  const ol = document.getElementById('overview-list');
+  if (!db.grupos.length) { ol.innerHTML = '<div class="empty">Nenhum grupo. Configure em "Grupos e itens".</div>'; return; }
+  ol.innerHTML = db.grupos.map(g => `
+    <div class="group-card">
+      <div class="group-head">
+        <span class="group-name">${esc(g.nome)}</span>
+        <span class="group-count">${g.itens.length} item(s)</span>
+      </div>
+      ${g.itens.length
+        ? g.itens.map(it => {
+            const cls = it.qty === 0 ? 'zero' : it.qty <= 3 ? 'low' : '';
+            return `<div class="item-row"><span class="item-name">${esc(it.nome)}</span><span class="item-qty ${cls}">${it.qty}</span></div>`;
+          }).join('')
+        : '<div class="item-row"><span style="color:var(--text3);font-size:13px">Sem itens cadastrados</span></div>'
+      }
+    </div>`).join('');
+}
+function metric(label, val) {
+  return `<div class="metric"><div class="metric-label">${label}</div><div class="metric-val">${val}</div></div>`;
+}
+
+// ─── LANÇAMENTO ───────────────────────────────────────────
+function renderLanc() {
+  const sel = document.getElementById('lanc-grupo');
+  sel.innerHTML = db.grupos.map(g => `<option value="${g.id}">${esc(g.nome)}</option>`).join('');
+  updateLancItems();
+}
+function updateLancItems() {
+  const gid = document.getElementById('lanc-grupo').value;
+  const g = db.grupos.find(x => x.id === gid);
+  const sel = document.getElementById('lanc-item');
+  sel.innerHTML = g && g.itens.length
+    ? g.itens.map(it => `<option value="${it.id}">${esc(it.nome)}  (atual: ${it.qty})</option>`).join('')
+    : '<option value="">— Sem itens —</option>';
+}
+function lancar(forceTipo) {
+  const gid = document.getElementById('lanc-grupo').value;
+  const iid = document.getElementById('lanc-item').value;
+  const tipo = forceTipo || document.getElementById('lanc-tipo').value;
+  const qty = parseInt(document.getElementById('lanc-qty').value) || 0;
+  const obs = document.getElementById('lanc-obs').value.trim();
+  if (!gid || !iid) { alert2('Selecione grupo e item.', 'err'); return; }
+  if (qty <= 0) { alert2('Quantidade inválida.', 'err'); return; }
+  const g = db.grupos.find(x => x.id === gid);
+  const it = g && g.itens.find(x => x.id === iid);
+  if (!it) { alert2('Item não encontrado.', 'err'); return; }
+  if (tipo === 'out' && it.qty < qty) { alert2('Estoque insuficiente (disponível: ' + it.qty + ').', 'err'); return; }
+  it.qty += tipo === 'in' ? qty : -qty;
+  const now = new Date();
+  const ds = now.toLocaleDateString('pt-BR') + ' ' + now.toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'});
+  db.historico.unshift({ id: nid(), data: ds, gid, grupo: g.nome, iid, item: it.nome, tipo, qty, obs });
+  saveLocal();
+  syncSave();
+  alert2((tipo === 'in' ? 'Entrada' : 'Saída') + ' de ' + qty + ' lançada para ' + it.nome);
+  document.getElementById('lanc-qty').value = 1;
+  document.getElementById('lanc-obs').value = '';
+  updateLancItems();
+}
+
+// ─── GRUPOS ───────────────────────────────────────────────
+function renderGrupos() {
+  const el = document.getElementById('grupos-list');
+  if (!db.grupos.length) { el.innerHTML = '<div class="empty">Nenhum grupo criado ainda.</div>'; return; }
+  el.innerHTML = db.grupos.map(g => `
+    <div class="group-card">
+      <div class="group-head">
+        <input class="edit-input" value="${esc(g.nome)}" id="gn-${g.id}" onblur="renameG('${g.id}')">
+        <div style="display:flex;gap:6px;align-items:center">
+          <span class="group-count">${g.itens.length} item(s)</span>
+          <button class="btn btn-sm btn-red" onclick="removeG('${g.id}')">Remover grupo</button>
+        </div>
+      </div>
+      <div id="items-${g.id}">
+        ${g.itens.map(it => itemEditRow(g.id, it)).join('')}
+      </div>
+      <div style="padding:.75rem 1.25rem;background:var(--surface2);border-top:1px solid var(--border)">
+        <div class="form-row" style="margin-bottom:0">
+          <div class="form-group">
+            <input type="text" placeholder="Nome do item..." id="ni-${g.id}" onkeydown="if(event.key==='Enter')addItem('${g.id}')">
+          </div>
+          <div class="form-group sm">
+            <input type="number" placeholder="Qtd inicial" id="nq-${g.id}" value="0" min="0">
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="addItem('${g.id}')">+ Item</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+function itemEditRow(gid, it) {
+  return `<div class="item-row" id="ir-${it.id}">
+    <input class="edit-input" value="${esc(it.nome)}" id="in-${it.id}" onblur="renameI('${gid}','${it.id}')">
+    <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+      <span style="font-size:11px;color:var(--text3)">Qtd</span>
+      <input type="number" style="width:72px;padding:4px 8px;font-size:13px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--text)"
+        value="${it.qty}" id="iq-${it.id}" onblur="editQty('${gid}','${it.id}')">
+      <button class="btn btn-icon btn-red" onclick="removeI('${gid}','${it.id}')">✕</button>
+    </div>
+  </div>`;
+}
+function renameG(gid) {
+  const g = db.grupos.find(x => x.id === gid);
+  const v = document.getElementById('gn-' + gid).value.trim();
+  if (g && v) { g.nome = v; saveLocal(); syncSave(); }
+}
+function renameI(gid, iid) {
+  const g = db.grupos.find(x => x.id === gid);
+  const it = g && g.itens.find(x => x.id === iid);
+  const v = document.getElementById('in-' + iid).value.trim();
+  if (it && v) { it.nome = v; saveLocal(); syncSave(); }
+}
+function editQty(gid, iid) {
+  const g = db.grupos.find(x => x.id === gid);
+  const it = g && g.itens.find(x => x.id === iid);
+  const v = parseInt(document.getElementById('iq-' + iid).value);
+  if (it && !isNaN(v) && v >= 0) { it.qty = v; saveLocal(); syncSave(); }
+}
+function addGrupo() {
+  const v = document.getElementById('novo-grupo').value.trim();
+  if (!v) { alert2('Digite um nome.', 'err'); return; }
+  if (db.grupos.find(g => g.nome.toLowerCase() === v.toLowerCase())) { alert2('Grupo já existe.', 'err'); return; }
+  db.grupos.push({ id: nid(), nome: v, itens: [] });
+  document.getElementById('novo-grupo').value = '';
+  saveLocal(); syncSave(); renderGrupos();
+  alert2('Grupo "' + v + '" criado.');
+}
+function removeG(gid) {
+  const g = db.grupos.find(x => x.id === gid);
+  if (!g) return;
+  if (g.itens.length && !confirm('Remover o grupo "' + g.nome + '" e todos seus itens?')) return;
+  db.grupos = db.grupos.filter(x => x.id !== gid);
+  saveLocal(); syncSave(); renderGrupos();
+  alert2('Grupo removido.');
+}
+function addItem(gid) {
+  const g = db.grupos.find(x => x.id === gid);
+  const v = document.getElementById('ni-' + gid).value.trim();
+  const q = parseInt(document.getElementById('nq-' + gid).value) || 0;
+  if (!v) { alert2('Digite um nome para o item.', 'err'); return; }
+  if (g.itens.find(i => i.nome.toLowerCase() === v.toLowerCase())) { alert2('Item já existe neste grupo.', 'err'); return; }
+  g.itens.push({ id: nid(), nome: v, qty: q });
+  document.getElementById('ni-' + gid).value = '';
+  document.getElementById('nq-' + gid).value = 0;
+  saveLocal(); syncSave(); renderGrupos();
+  alert2('Item "' + v + '" adicionado.');
+}
+function removeI(gid, iid) {
+  const g = db.grupos.find(x => x.id === gid);
+  if (g) g.itens = g.itens.filter(x => x.id !== iid);
+  saveLocal(); syncSave(); renderGrupos();
+}
+
+// ─── HISTÓRICO ────────────────────────────────────────────
+function renderHist() {
+  const fG = document.getElementById('f-grupo').value;
+  const fT = document.getElementById('f-tipo').value;
+  // update grupo filter options
+  const fsel = document.getElementById('f-grupo');
+  const cur = fsel.value;
+  fsel.innerHTML = '<option value="">Todos os grupos</option>' +
+    db.grupos.map(g => `<option value="${g.id}"${cur===g.id?' selected':''}>${esc(g.nome)}</option>`).join('');
+
+  let hist = db.historico;
+  if (fG) hist = hist.filter(h => h.gid === fG || h.grupo === fG);
+  if (fT) hist = hist.filter(h => h.tipo === fT);
+
+  document.getElementById('hist-count').textContent = hist.length ? hist.length + ' registros' : '';
+
+  const el = document.getElementById('hist-body');
+  if (!hist.length) { el.innerHTML = '<div class="empty">Nenhum lançamento encontrado.</div>'; return; }
+  el.innerHTML = `<table class="hist-table">
+    <thead><tr>
+      <th>Data</th><th>Tipo</th><th>Item</th><th>Grupo</th><th>Obs</th><th style="text-align:right">Qtd</th>
+    </tr></thead>
+    <tbody>
+      ${hist.map(h => `<tr>
+        <td style="color:var(--text3);white-space:nowrap">${h.data}</td>
+        <td><span class="tag tag-${h.tipo}">${h.tipo==='in'?'Entrada':'Saída'}</span></td>
+        <td>${esc(h.item)}</td>
+        <td style="color:var(--text2)">${esc(h.grupo)}</td>
+        <td style="color:var(--text3);font-size:12px">${h.obs?esc(h.obs):''}</td>
+        <td class="qty-${h.tipo}" style="text-align:right">${h.tipo==='in'?'+':'-'}${h.qty}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+function limparHist() {
+  if (confirm('Limpar todo o histórico?')) { db.historico = []; saveLocal(); syncSave(); renderHist(); }
+}
+function exportCSV() {
+  const rows = [['Data','Tipo','Item','Grupo','Obs','Qtd']];
+  db.historico.forEach(h => rows.push([h.data, h.tipo==='in'?'Entrada':'Saída', h.item, h.grupo, h.obs||'', (h.tipo==='in'?'+':'-')+h.qty]));
+  const csv = rows.map(r => r.map(c => '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,\uFEFF' + encodeURIComponent(csv);
+  a.download = 'historico-estoque.csv';
+  a.click();
+}
+
+// ─── GOOGLE DRIVE SYNC ────────────────────────────────────
+// Uses Google Drive REST API v3 with API key (public read) + OAuth for write
+// For simplicity: uses a shared Drive file approach via gapi
+// The user needs to set up a Google Cloud project API key
+
+const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const GDRIVE_API = 'https://www.googleapis.com/drive/v3';
+const GDRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+const FILE_NAME = 'estoque-controle-data.json';
+
+function setSyncStatus(state, label) {
+  const dot = document.getElementById('sync-dot');
+  const lbl = document.getElementById('sync-label');
+  dot.className = 'sync-dot ' + state;
+  lbl.textContent = label;
+}
+
+function openSyncModal() {
+  document.getElementById('gdrive-file-id').value = cfg.fileId || '';
+  const cur = document.getElementById('gdrive-current');
+  if (cfg.fileId) {
+    cur.textContent = 'Arquivo atual: ' + cfg.fileId;
+  } else {
+    cur.textContent = 'Sem arquivo configurado — será criado automaticamente.';
+  }
+  document.getElementById('sync-modal').classList.add('open');
+}
+function closeSyncModal() {
+  document.getElementById('sync-modal').classList.remove('open');
+}
+function saveSync() {
+  cfg.fileId = document.getElementById('gdrive-file-id').value.trim();
+  try { localStorage.setItem('estoque_cfg', JSON.stringify(cfg)); } catch(e) {}
+  closeSyncModal();
+  if (cfg.fileId) {
+    syncLoad();
+  } else {
+    setSyncStatus('', 'Sync não configurado');
+  }
+}
+
+// ── OAuth via Google Identity Services ──
+function getToken() {
+  return new Promise((resolve, reject) => {
+    if (!window.google || !window.google.accounts) { reject('GIS não carregado'); return; }
+    // Try to use a stored token or request a new one
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: cfg.clientId || prompt('Cole seu Google OAuth Client ID (da Google Cloud Console):'),
+      scope: GDRIVE_SCOPE,
+      callback: (resp) => {
+        if (resp.error) reject(resp.error);
+        else { gapi_token = resp.access_token; resolve(resp.access_token); }
+      }
+    });
+    if (cfg.clientId && !gapi_token) { cfg.clientId = cfg.clientId; }
+    client.requestAccessToken({ prompt: gapi_token ? 'none' : '' });
+  });
+}
+
+async function syncLoad() {
+  if (!cfg.fileId) return;
+  setSyncStatus('loading', 'Carregando...');
+  try {
+    const token = await getToken();
+    const res = await fetch(`${GDRIVE_API}/files/${cfg.fileId}?alt=media`, {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!res.ok) throw new Error('Erro ao ler arquivo');
+    const data2 = await res.json();
+    db = data2;
+    saveLocal();
+    setSyncStatus('ok', 'Sincronizado');
+    alert2('Dados carregados do Drive.');
+    goTo('dashboard');
+  } catch(e) {
+    setSyncStatus('err', 'Erro no sync');
+    alert2('Erro ao carregar do Drive: ' + e, 'err');
+  }
+}
+
+async function syncSave() {
+  if (!cfg.fileId && !cfg.clientId) return; // silent, no sync configured
+  setSyncStatus('loading', 'Salvando...');
+  try {
+    const token = await getToken();
+    const content = JSON.stringify(db, null, 2);
+    let url, method;
+    if (cfg.fileId) {
+      url = `${GDRIVE_UPLOAD}/files/${cfg.fileId}?uploadType=media`;
+      method = 'PATCH';
+    } else {
+      // Create new file
+      const meta = await fetch(`${GDRIVE_API}/files`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: FILE_NAME, mimeType: 'application/json' })
+      });
+      const mj = await meta.json();
+      cfg.fileId = mj.id;
+      try { localStorage.setItem('estoque_cfg', JSON.stringify(cfg)); } catch(e) {}
+      url = `${GDRIVE_UPLOAD}/files/${cfg.fileId}?uploadType=media`;
+      method = 'PATCH';
+      alert2('Arquivo criado no Drive. ID: ' + cfg.fileId + ' — salve este ID para compartilhar.');
+    }
+    await fetch(url, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: content
+    });
+    setSyncStatus('ok', 'Sincronizado');
+  } catch(e) {
+    setSyncStatus('err', 'Erro no sync');
+    console.warn('Sync error:', e);
+  }
+}
+
+// ─── UTILS ────────────────────────────────────────────────
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─── INIT ─────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeSyncModal();
+});
+document.getElementById('sync-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeSyncModal();
+});
+
+if (cfg.fileId) {
+  setSyncStatus('', 'Drive configurado');
+} else {
+  setSyncStatus('', 'Sync não configurado');
+}
+
+renderDashboard();
+renderLanc();
+</script>
+
+<!-- Google Identity Services (carrega de forma não-bloqueante) -->
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</body>
+</html>
